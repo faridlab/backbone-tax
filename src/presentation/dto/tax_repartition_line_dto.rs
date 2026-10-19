@@ -34,9 +34,9 @@ pub struct CreateTaxRepartitionLineDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(alias = "template_id")]
     pub template_id: Uuid,
-    #[serde(alias = "document_type")]
+    #[serde(default = "default_create_tax_repartition_line_document_type", alias = "document_type")]
     pub document_type: RepartitionDocumentType,
-    #[serde(alias = "repartition_type")]
+    #[serde(default = "default_create_tax_repartition_line_repartition_type", alias = "repartition_type")]
     pub repartition_type: RepartitionType,
     #[serde(alias = "factor_percent")]
     pub factor_percent: Decimal,
@@ -45,10 +45,18 @@ pub struct CreateTaxRepartitionLineDto {
     #[serde(alias = "tag_ids")]
     pub tag_ids: Vec<Uuid>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "sort_order")]
+    #[serde(default, alias = "sort_order")]
     pub sort_order: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+}
+
+fn default_create_tax_repartition_line_document_type() -> RepartitionDocumentType {
+    RepartitionDocumentType::Invoice
+}
+
+fn default_create_tax_repartition_line_repartition_type() -> RepartitionType {
+    RepartitionType::Tax
 }
 
 // =============================================================================
@@ -104,15 +112,15 @@ pub struct PatchTaxRepartitionLineDto {
     pub repartition_type: Option<RepartitionType>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "factor_percent")]
     pub factor_percent: Option<Decimal>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "account_id")]
-    pub account_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "account_id")]
+    pub account_id: Option<Option<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "tag_ids")]
     pub tag_ids: Option<Vec<Uuid>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "sort_order")]
     pub sort_order: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub description: Option<Option<String>>,
 }
 
 impl PatchTaxRepartitionLineDto {
@@ -296,12 +304,4 @@ impl backbone_core::ApplyUpdateDto<UpdateTaxRepartitionLineDto> for TaxRepartiti
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to TaxRepartitionLine here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

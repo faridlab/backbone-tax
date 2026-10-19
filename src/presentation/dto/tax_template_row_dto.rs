@@ -33,13 +33,13 @@ pub struct CreateTaxTemplateRowDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(alias = "template_id")]
     pub template_id: Uuid,
-    #[serde(alias = "charge_type")]
+    #[serde(default = "default_create_tax_template_row_charge_type", alias = "charge_type")]
     pub charge_type: ChargeType,
     pub rate: Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "account_id")]
     pub account_id: Option<Uuid>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_withholding")]
+    #[serde(default, alias = "is_withholding")]
     pub is_withholding: bool,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01"))]
     #[serde(alias = "effective_from")]
@@ -47,10 +47,14 @@ pub struct CreateTaxTemplateRowDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "effective_to")]
     pub effective_to: Option<NaiveDate>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "sort_order")]
+    #[serde(default, alias = "sort_order")]
     pub sort_order: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+}
+
+fn default_create_tax_template_row_charge_type() -> ChargeType {
+    ChargeType::OnNetTotal
 }
 
 // =============================================================================
@@ -107,21 +111,21 @@ pub struct PatchTaxTemplateRowDto {
     pub charge_type: Option<ChargeType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate: Option<Decimal>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "account_id")]
-    pub account_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "account_id")]
+    pub account_id: Option<Option<Uuid>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_withholding")]
     pub is_withholding: Option<bool>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "effective_from")]
     pub effective_from: Option<NaiveDate>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "effective_to")]
-    pub effective_to: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "effective_to")]
+    pub effective_to: Option<Option<NaiveDate>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "sort_order")]
     pub sort_order: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub description: Option<Option<String>>,
 }
 
 impl PatchTaxTemplateRowDto {
@@ -312,12 +316,4 @@ impl backbone_core::ApplyUpdateDto<UpdateTaxTemplateRowDto> for TaxTemplateRow {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to TaxTemplateRow here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

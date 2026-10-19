@@ -47,9 +47,14 @@ pub struct CreateEFakturDocumentDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01"))]
     #[serde(alias = "assignment_date")]
     pub assignment_date: NaiveDate,
+    #[serde(default = "default_create_e_faktur_document_status")]
     pub status: EFakturStatus,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "replaces_id")]
     pub replaces_id: Option<Uuid>,
+}
+
+fn default_create_e_faktur_document_status() -> EFakturStatus {
+    EFakturStatus::Assigned
 }
 
 // =============================================================================
@@ -122,8 +127,8 @@ pub struct PatchEFakturDocumentDto {
     pub assignment_date: Option<NaiveDate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<EFakturStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "replaces_id")]
-    pub replaces_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "replaces_id")]
+    pub replaces_id: Option<Option<Uuid>>,
 }
 
 impl PatchEFakturDocumentDto {
@@ -317,12 +322,4 @@ impl backbone_core::ApplyUpdateDto<UpdateEFakturDocumentDto> for EFakturDocument
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to EFakturDocument here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

@@ -206,6 +206,12 @@ impl super::Entity for TaxRepartitionLine {
 }
 
 impl backbone_core::PersistentEntity for TaxRepartitionLine {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("template_id", "tax.tax_templates", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

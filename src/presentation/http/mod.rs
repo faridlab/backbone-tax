@@ -18,16 +18,16 @@ pub mod withholding_category_handler;
 
 
 // Re-exports
-pub use company_tax_settings_handler::{create_company_tax_settings_routes, create_company_tax_settings_read_routes, create_company_tax_settings_write_routes};
-pub use tax_category_handler::{create_tax_category_routes, create_tax_category_read_routes, create_tax_category_write_routes};
-pub use tax_transaction_handler::{create_tax_transaction_routes, create_tax_transaction_read_routes, create_tax_transaction_write_routes};
-pub use e_faktur_document_handler::{create_e_faktur_document_routes, create_e_faktur_document_read_routes, create_e_faktur_document_write_routes};
-pub use tax_filing_period_handler::{create_tax_filing_period_routes, create_tax_filing_period_read_routes, create_tax_filing_period_write_routes};
-pub use tax_tag_handler::{create_tax_tag_routes, create_tax_tag_read_routes, create_tax_tag_write_routes};
-pub use tax_repartition_line_handler::{create_tax_repartition_line_routes, create_tax_repartition_line_read_routes, create_tax_repartition_line_write_routes};
-pub use tax_template_handler::{create_tax_template_routes, create_tax_template_read_routes, create_tax_template_write_routes};
-pub use tax_template_row_handler::{create_tax_template_row_routes, create_tax_template_row_read_routes, create_tax_template_row_write_routes};
-pub use withholding_category_handler::{create_withholding_category_routes, create_withholding_category_read_routes, create_withholding_category_write_routes};
+pub use company_tax_settings_handler::{create_company_tax_settings_routes, create_company_tax_settings_read_routes, create_company_tax_settings_write_routes, company_tax_settings_permissions};
+pub use tax_category_handler::{create_tax_category_routes, create_tax_category_read_routes, create_tax_category_write_routes, tax_category_permissions};
+pub use tax_transaction_handler::{create_tax_transaction_routes, create_tax_transaction_read_routes, create_tax_transaction_write_routes, tax_transaction_permissions};
+pub use e_faktur_document_handler::{create_e_faktur_document_routes, create_e_faktur_document_read_routes, create_e_faktur_document_write_routes, e_faktur_document_permissions};
+pub use tax_filing_period_handler::{create_tax_filing_period_routes, create_tax_filing_period_read_routes, create_tax_filing_period_write_routes, tax_filing_period_permissions};
+pub use tax_tag_handler::{create_tax_tag_routes, create_tax_tag_read_routes, create_tax_tag_write_routes, tax_tag_permissions};
+pub use tax_repartition_line_handler::{create_tax_repartition_line_routes, create_tax_repartition_line_read_routes, create_tax_repartition_line_write_routes, tax_repartition_line_permissions};
+pub use tax_template_handler::{create_tax_template_routes, create_tax_template_read_routes, create_tax_template_write_routes, tax_template_permissions};
+pub use tax_template_row_handler::{create_tax_template_row_routes, create_tax_template_row_read_routes, create_tax_template_row_write_routes, tax_template_row_permissions};
+pub use withholding_category_handler::{create_withholding_category_routes, create_withholding_category_read_routes, create_withholding_category_write_routes, withholding_category_permissions};
 
 // This directory's extension (hand-written; ADR-0031).
 include!("mod.ext.rs");

@@ -80,6 +80,13 @@ impl axum::response::IntoResponse for TaxTemplateError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `tax_template:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn tax_template_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("tax_template")
+        .in_module("tax")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for TaxTemplate.
 ///
 /// # Routes
@@ -109,21 +116,23 @@ impl axum::response::IntoResponse for TaxTemplateError {
 /// let router = create_tax_template_routes(service);
 /// ```
 pub fn create_tax_template_routes(service: Arc<TaxTemplateService>) -> Router {
-    BackboneCrudHandler::<TaxTemplateService, TaxTemplate, CreateTaxTemplateDto, UpdateTaxTemplateDto, TaxTemplateResponseDto>::routes(
+    BackboneCrudHandler::<TaxTemplateService, TaxTemplate, CreateTaxTemplateDto, UpdateTaxTemplateDto, TaxTemplateResponseDto>::routes_guarded(
         service,
         "/tax_templates",
+        tax_template_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for TaxTemplate.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_tax_template_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_tax_template_read_routes(service: Arc<TaxTemplateService>) -> Router {
-    BackboneCrudHandler::<TaxTemplateService, TaxTemplate, CreateTaxTemplateDto, UpdateTaxTemplateDto, TaxTemplateResponseDto>::read_routes(
+    BackboneCrudHandler::<TaxTemplateService, TaxTemplate, CreateTaxTemplateDto, UpdateTaxTemplateDto, TaxTemplateResponseDto>::read_routes_guarded(
         service,
         "/tax_templates",
+        tax_template_permissions(),
     )
 }
 
@@ -139,9 +148,10 @@ pub fn create_tax_template_read_routes(service: Arc<TaxTemplateService>) -> Rout
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_tax_template_write_routes(service: Arc<TaxTemplateService>) -> Router {
-    BackboneCrudHandler::<TaxTemplateService, TaxTemplate, CreateTaxTemplateDto, UpdateTaxTemplateDto, TaxTemplateResponseDto>::write_routes(
+    BackboneCrudHandler::<TaxTemplateService, TaxTemplate, CreateTaxTemplateDto, UpdateTaxTemplateDto, TaxTemplateResponseDto>::write_routes_guarded(
         service,
         "/tax_templates",
+        tax_template_permissions(),
     )
 }
 

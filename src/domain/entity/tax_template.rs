@@ -211,6 +211,12 @@ impl super::Entity for TaxTemplate {
 }
 
 impl backbone_core::PersistentEntity for TaxTemplate {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("tax_category_id", "tax.tax_categories", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

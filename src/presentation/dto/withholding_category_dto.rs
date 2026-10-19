@@ -35,7 +35,7 @@ pub struct CreateWithholdingCategoryDto {
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     pub name: String,
     pub rate: Decimal,
-    #[serde(alias = "threshold_amount")]
+    #[serde(default, alias = "threshold_amount")]
     pub threshold_amount: Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "account_id")]
     pub account_id: Option<Uuid>,
@@ -44,7 +44,12 @@ pub struct CreateWithholdingCategoryDto {
     pub effective_from: NaiveDate,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "effective_to")]
     pub effective_to: Option<NaiveDate>,
+    #[serde(default = "default_create_withholding_category_status")]
     pub status: TaxStatus,
+}
+
+fn default_create_withholding_category_status() -> TaxStatus {
+    TaxStatus::Active
 }
 
 // =============================================================================
@@ -98,13 +103,13 @@ pub struct PatchWithholdingCategoryDto {
     pub rate: Option<Decimal>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "threshold_amount")]
     pub threshold_amount: Option<Decimal>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "account_id")]
-    pub account_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "account_id")]
+    pub account_id: Option<Option<Uuid>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "effective_from")]
     pub effective_from: Option<NaiveDate>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "effective_to")]
-    pub effective_to: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "effective_to")]
+    pub effective_to: Option<Option<NaiveDate>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<TaxStatus>,
 }
@@ -291,12 +296,4 @@ impl backbone_core::ApplyUpdateDto<UpdateWithholdingCategoryDto> for Withholding
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to WithholdingCategory here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

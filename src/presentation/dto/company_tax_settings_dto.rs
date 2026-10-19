@@ -30,12 +30,20 @@ use crate::domain::entity::TaxRoundingMethod;
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateCompanyTaxSettingsDto {
-    #[serde(alias = "rounding_method")]
+    #[serde(default = "default_create_company_tax_settings_rounding_method", alias = "rounding_method")]
     pub rounding_method: TaxRoundingMethod,
-    #[serde(alias = "default_exigibility")]
+    #[serde(default = "default_create_company_tax_settings_default_exigibility", alias = "default_exigibility")]
     pub default_exigibility: TaxExigibility,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "cash_basis_transition_account_id")]
     pub cash_basis_transition_account_id: Option<Uuid>,
+}
+
+fn default_create_company_tax_settings_rounding_method() -> TaxRoundingMethod {
+    TaxRoundingMethod::RoundGlobally
+}
+
+fn default_create_company_tax_settings_default_exigibility() -> TaxExigibility {
+    TaxExigibility::OnInvoice
 }
 
 // =============================================================================
@@ -74,8 +82,8 @@ pub struct PatchCompanyTaxSettingsDto {
     pub rounding_method: Option<TaxRoundingMethod>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "default_exigibility")]
     pub default_exigibility: Option<TaxExigibility>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "cash_basis_transition_account_id")]
-    pub cash_basis_transition_account_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "cash_basis_transition_account_id")]
+    pub cash_basis_transition_account_id: Option<Option<Uuid>>,
 }
 
 impl PatchCompanyTaxSettingsDto {
@@ -232,12 +240,4 @@ impl backbone_core::ApplyUpdateDto<UpdateCompanyTaxSettingsDto> for CompanyTaxSe
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to CompanyTaxSettings here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

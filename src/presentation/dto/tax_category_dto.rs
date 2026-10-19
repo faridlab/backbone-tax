@@ -34,9 +34,18 @@ pub struct CreateTaxCategoryDto {
     pub code: String,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     pub name: String,
-    #[serde(alias = "tax_kind")]
+    #[serde(default = "default_create_tax_category_tax_kind", alias = "tax_kind")]
     pub tax_kind: TaxKind,
+    #[serde(default = "default_create_tax_category_status")]
     pub status: TaxStatus,
+}
+
+fn default_create_tax_category_tax_kind() -> TaxKind {
+    TaxKind::Vat
+}
+
+fn default_create_tax_category_status() -> TaxStatus {
+    TaxStatus::Active
 }
 
 // =============================================================================
@@ -245,12 +254,4 @@ impl backbone_core::ApplyUpdateDto<UpdateTaxCategoryDto> for TaxCategory {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to TaxCategory here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

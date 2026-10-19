@@ -37,15 +37,24 @@ pub struct CreateTaxFilingPeriodDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "taxpayer_segment")]
     pub taxpayer_segment: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "next_sequence")]
+    #[serde(default = "default_create_tax_filing_period_next_sequence", alias = "next_sequence")]
     pub next_sequence: i32,
-    #[serde(alias = "output_total")]
+    #[serde(default, alias = "output_total")]
     pub output_total: Decimal,
-    #[serde(alias = "input_total")]
+    #[serde(default, alias = "input_total")]
     pub input_total: Decimal,
-    #[serde(alias = "withholding_total")]
+    #[serde(default, alias = "withholding_total")]
     pub withholding_total: Decimal,
+    #[serde(default = "default_create_tax_filing_period_status")]
     pub status: TaxFilingStatus,
+}
+
+fn default_create_tax_filing_period_next_sequence() -> i32 {
+    1
+}
+
+fn default_create_tax_filing_period_status() -> TaxFilingStatus {
+    TaxFilingStatus::Open
 }
 
 // =============================================================================
@@ -93,10 +102,10 @@ pub struct PatchTaxFilingPeriodDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01"))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period: Option<NaiveDate>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub npwp: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "taxpayer_segment")]
-    pub taxpayer_segment: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub npwp: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "taxpayer_segment")]
+    pub taxpayer_segment: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "next_sequence")]
     pub next_sequence: Option<i32>,
@@ -291,12 +300,4 @@ impl backbone_core::ApplyUpdateDto<UpdateTaxFilingPeriodDto> for TaxFilingPeriod
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to TaxFilingPeriod here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

@@ -42,18 +42,33 @@ pub struct CreateTaxTransactionDto {
     pub posting_date: NaiveDate,
     #[serde(alias = "taxable_base")]
     pub taxable_base: Decimal,
-    #[serde(alias = "output_total")]
+    #[serde(default, alias = "output_total")]
     pub output_total: Decimal,
-    #[serde(alias = "input_total")]
+    #[serde(default, alias = "input_total")]
     pub input_total: Decimal,
-    #[serde(alias = "withholding_total")]
+    #[serde(default, alias = "withholding_total")]
     pub withholding_total: Decimal,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
+    #[serde(default = "default_create_tax_transaction_currency")]
     pub currency: String,
+    #[serde(default = "default_create_tax_transaction_source")]
     pub source: TaxTransactionSource,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "efaktur_document_id")]
     pub efaktur_document_id: Option<Uuid>,
+    #[serde(default = "default_create_tax_transaction_status")]
     pub status: TaxTransactionStatus,
+}
+
+fn default_create_tax_transaction_currency() -> String {
+    "IDR".to_string()
+}
+
+fn default_create_tax_transaction_source() -> TaxTransactionSource {
+    TaxTransactionSource::Seam
+}
+
+fn default_create_tax_transaction_status() -> TaxTransactionStatus {
+    TaxTransactionStatus::Recorded
 }
 
 // =============================================================================
@@ -125,8 +140,8 @@ pub struct PatchTaxTransactionDto {
     pub currency: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<TaxTransactionSource>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "efaktur_document_id")]
-    pub efaktur_document_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "efaktur_document_id")]
+    pub efaktur_document_id: Option<Option<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<TaxTransactionStatus>,
 }
@@ -328,12 +343,4 @@ impl backbone_core::ApplyUpdateDto<UpdateTaxTransactionDto> for TaxTransaction {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to TaxTransaction here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

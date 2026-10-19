@@ -81,6 +81,13 @@ impl axum::response::IntoResponse for EFakturDocumentError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `e_faktur_document:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn e_faktur_document_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("e_faktur_document")
+        .in_module("tax")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for EFakturDocument.
 ///
 /// # Routes
@@ -110,21 +117,23 @@ impl axum::response::IntoResponse for EFakturDocumentError {
 /// let router = create_e_faktur_document_routes(service);
 /// ```
 pub fn create_e_faktur_document_routes(service: Arc<EFakturDocumentService>) -> Router {
-    BackboneCrudHandler::<EFakturDocumentService, EFakturDocument, CreateEFakturDocumentDto, UpdateEFakturDocumentDto, EFakturDocumentResponseDto>::routes(
+    BackboneCrudHandler::<EFakturDocumentService, EFakturDocument, CreateEFakturDocumentDto, UpdateEFakturDocumentDto, EFakturDocumentResponseDto>::routes_guarded(
         service,
         "/e_faktur_documents",
+        e_faktur_document_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for EFakturDocument.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_e_faktur_document_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_e_faktur_document_read_routes(service: Arc<EFakturDocumentService>) -> Router {
-    BackboneCrudHandler::<EFakturDocumentService, EFakturDocument, CreateEFakturDocumentDto, UpdateEFakturDocumentDto, EFakturDocumentResponseDto>::read_routes(
+    BackboneCrudHandler::<EFakturDocumentService, EFakturDocument, CreateEFakturDocumentDto, UpdateEFakturDocumentDto, EFakturDocumentResponseDto>::read_routes_guarded(
         service,
         "/e_faktur_documents",
+        e_faktur_document_permissions(),
     )
 }
 
@@ -140,9 +149,10 @@ pub fn create_e_faktur_document_read_routes(service: Arc<EFakturDocumentService>
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_e_faktur_document_write_routes(service: Arc<EFakturDocumentService>) -> Router {
-    BackboneCrudHandler::<EFakturDocumentService, EFakturDocument, CreateEFakturDocumentDto, UpdateEFakturDocumentDto, EFakturDocumentResponseDto>::write_routes(
+    BackboneCrudHandler::<EFakturDocumentService, EFakturDocument, CreateEFakturDocumentDto, UpdateEFakturDocumentDto, EFakturDocumentResponseDto>::write_routes_guarded(
         service,
         "/e_faktur_documents",
+        e_faktur_document_permissions(),
     )
 }
 

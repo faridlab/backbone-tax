@@ -35,18 +35,31 @@ pub struct CreateTaxTemplateDto {
     pub code: String,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     pub name: String,
-    #[serde(alias = "template_type")]
+    #[serde(default = "default_create_tax_template_template_type", alias = "template_type")]
     pub template_type: TemplateType,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "tax_category_id")]
     pub tax_category_id: Option<Uuid>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_inclusive")]
+    #[serde(default, alias = "is_inclusive")]
     pub is_inclusive: bool,
-    #[serde(alias = "tax_exigibility")]
+    #[serde(default = "default_create_tax_template_tax_exigibility", alias = "tax_exigibility")]
     pub tax_exigibility: TaxExigibility,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "cash_basis_transition_account_id")]
     pub cash_basis_transition_account_id: Option<Uuid>,
+    #[serde(default = "default_create_tax_template_status")]
     pub status: TaxStatus,
+}
+
+fn default_create_tax_template_template_type() -> TemplateType {
+    TemplateType::Sales
+}
+
+fn default_create_tax_template_tax_exigibility() -> TaxExigibility {
+    TaxExigibility::OnInvoice
+}
+
+fn default_create_tax_template_status() -> TaxStatus {
+    TaxStatus::Active
 }
 
 // =============================================================================
@@ -99,15 +112,15 @@ pub struct PatchTaxTemplateDto {
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "template_type")]
     pub template_type: Option<TemplateType>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "tax_category_id")]
-    pub tax_category_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "tax_category_id")]
+    pub tax_category_id: Option<Option<Uuid>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_inclusive")]
     pub is_inclusive: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "tax_exigibility")]
     pub tax_exigibility: Option<TaxExigibility>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "cash_basis_transition_account_id")]
-    pub cash_basis_transition_account_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "cash_basis_transition_account_id")]
+    pub cash_basis_transition_account_id: Option<Option<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<TaxStatus>,
 }
@@ -294,12 +307,4 @@ impl backbone_core::ApplyUpdateDto<UpdateTaxTemplateDto> for TaxTemplate {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to TaxTemplate here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

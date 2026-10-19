@@ -208,6 +208,12 @@ impl super::Entity for EFakturDocument {
 }
 
 impl backbone_core::PersistentEntity for EFakturDocument {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("tax_transaction_id", "tax.tax_transactions", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }
