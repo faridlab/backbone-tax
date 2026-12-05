@@ -4,7 +4,8 @@
 //! sequence is dense (no gaps) across concurrent allocations, and pins the
 //! filing lifecycle (finalize closes the numbering range fail-closed; file is
 //! terminal) plus the relay-facing exactly-once entry points.
-//! Requires DATABASE_URL (:5433/backbone_tax with the tax schema migrated).
+//! Each test runs on its own freshly migrated database (backbone-testing); only DATABASE_URL
+//! is needed.
 //!
 //! Tenancy: the module ships NONE (ADR-0029). The `company_id` fields on
 //! [`PostedForTax`] and the service verbs are the documented LEGACY TWIN input for the
@@ -13,13 +14,13 @@
 //! every verb runs on its caller-named scope. Two consequences shape the probes:
 //!
 //! 1. The filing period + gapless sequence axis is PER-PERIOD (one row per masa, module
-//!    ships no tenancy split), so each probe posts into its OWN future month — the analog of
-//!    the fresh-random-id pattern the id-keyed tables use. Absolute sequence and aggregate
-//!    assertions stay valid only inside that month, and each probe resets its month first
-//!    (see [`clean_period`]), so reruns on a persistent database start pristine.
+//!    ships no tenancy split). Each test owns its database, so its sequences and aggregates
+//!    start pristine on every run; the probes still post into distinct future months, which
+//!    keeps a month's assertions readable on their own.
 //! 2. Id-keyed and period-keyed assertions replace the old company-keyed counts (the column
 //!    is gone): an invoice id / document id names exactly one unit's record.
 
+use backbone_testing::{TestDatabase, TestDb};
 use chrono::Datelike;
 use rust_decimal::Decimal;
 use sqlx::PgPool;
@@ -34,11 +35,16 @@ fn d(s: &str) -> Decimal {
     Decimal::from_str_exact(s).unwrap()
 }
 
-async fn pool() -> PgPool {
-    let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
-        "postgresql://postgres:postgres@localhost:5433/backbone_tax".to_string()
-    });
-    PgPool::connect(&url).await.expect("connect DB")
+/// Every migration of this module, applied once to a template database that each test clones.
+static DB: TestDb = TestDb::new(&["migrations"]);
+
+/// This test's own database: a fresh clone of the migrated template, dropped when the returned
+/// [`TestDatabase`] goes out of scope. Only `DATABASE_URL` is needed (any database on a server
+/// where its user may create databases).
+async fn fresh_db() -> (TestDatabase, PgPool) {
+    let db = DB.fresh().await.expect("test database");
+    let pool = db.pool().clone();
+    (db, pool)
 }
 
 /// A distinct posting month per call — the period axis this suite's probes must not share
@@ -58,38 +64,11 @@ fn period_of(post_date: chrono::NaiveDate) -> chrono::NaiveDate {
         .unwrap()
 }
 
-/// Hard-delete every row of one masa-pajak month — the transactions posted inside it, its
-/// e-Faktur documents, and the period row itself — so a probe that reuses a month across test
-/// RUNS starts pristine (fresh gapless sequence, open period) instead of inheriting the
-/// previous run's allocations. Months are unique per test within a run, so this never
-/// touches another probe's data.
-async fn clean_period(pool: &PgPool, period: chrono::NaiveDate) {
-    sqlx::query(
-        "DELETE FROM tax.tax_transactions \
-         WHERE posting_date >= $1 AND posting_date < $1::date + INTERVAL '1 month'",
-    )
-    .bind(period)
-    .execute(pool)
-    .await
-    .unwrap();
-    sqlx::query("DELETE FROM tax.efaktur_documents WHERE period = $1")
-        .bind(period)
-        .execute(pool)
-        .await
-        .unwrap();
-    sqlx::query("DELETE FROM tax.tax_filing_periods WHERE period = $1")
-        .bind(period)
-        .execute(pool)
-        .await
-        .unwrap();
-}
-
 #[tokio::test]
 async fn records_transaction_and_assigns_gapless_efaktur() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let post_date = unique_posting_date();
-    clean_period(&pool, period_of(post_date)).await;
     let svc = EFakturService::new(pool.clone());
 
     // 1) Record a sales invoice with PPN output 110,000 on a 1,000,000 base.
@@ -191,10 +170,9 @@ async fn records_transaction_and_assigns_gapless_efaktur() {
 // (no reuse), and is idempotent + a no-op when there is no e-Faktur to void.
 #[tokio::test]
 async fn void_for_invoice_flips_status_preserving_sequence() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let post_date = unique_posting_date();
-    clean_period(&pool, period_of(post_date)).await;
     let svc = EFakturService::new(pool.clone());
 
     // Record a sales invoice → e-Faktur assigned.
@@ -286,11 +264,10 @@ fn sales_posted(
 
 #[tokio::test]
 async fn finalize_closes_the_period_fail_closed_and_rolls_totals() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let post_date = unique_posting_date();
     let period = period_of(post_date);
-    clean_period(&pool, period).await;
     let svc = EFakturService::new(pool.clone());
 
     // Two sales (output 110000 + 55000) + one purchase (input 88000, withholding 2300)
@@ -404,11 +381,10 @@ async fn finalize_closes_the_period_fail_closed_and_rolls_totals() {
 
 #[tokio::test]
 async fn file_runs_finalized_to_filed_and_is_terminal() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let post_date = unique_posting_date();
     let period = period_of(post_date);
-    clean_period(&pool, period).await;
     let svc = EFakturService::new(pool.clone());
 
     // Direct open → file refuses: the lifecycle runs open → finalized → filed.
@@ -460,10 +436,9 @@ async fn file_runs_finalized_to_filed_and_is_terminal() {
 
 #[tokio::test]
 async fn confirm_flips_assigned_to_confirmed_and_void_still_works() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let post_date = unique_posting_date();
-    clean_period(&pool, period_of(post_date)).await;
     let svc = EFakturService::new(pool.clone());
 
     let (_, efaktur_id) = svc
@@ -512,10 +487,9 @@ async fn confirm_flips_assigned_to_confirmed_and_void_still_works() {
 
 #[tokio::test]
 async fn once_entry_points_are_exactly_once_per_event_id() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let post_date = unique_posting_date();
-    clean_period(&pool, period_of(post_date)).await;
     let svc = EFakturService::new(pool.clone());
 
     // The consumer inbox table ships with the outbox migrate (the host runs it at boot).

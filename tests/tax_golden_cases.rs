@@ -1,6 +1,7 @@
 //! Golden numeric oracle for the tax engine (region-neutral; sample rates, NOT seeded Indonesia
 //! regulation). Proves exclusive/inclusive VAT, effective-dating, cumulative rows, and withholding
-//! thresholds against real Postgres. Requires DATABASE_URL (defaults to :5433).
+//! thresholds against real Postgres. Each test runs on its own freshly migrated database
+//! (backbone-testing); only DATABASE_URL is needed.
 //!
 //! Tenancy: the module ships NONE (ADR-0029) — every test runs inside [`scoped`], the
 //! single-company scope emulation (`OrgScope::for_company_unit`) of what a composing service's
@@ -25,6 +26,7 @@ use backbone_tax::{
     NewRepartitionSplit, NewTag, NewTemplate, NewTemplateRow, NewWithholding,
     ReplaceRepartitionFamily, RoundingMethod, TaxEngine, TaxError, TaxWriteService,
 };
+use backbone_testing::{TestDatabase, TestDb};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -33,11 +35,16 @@ use uuid::Uuid;
 /// rounding policy), so concurrent cases could see each other's posture rows.
 static SETTINGS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-async fn pool() -> PgPool {
-    let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
-        "postgresql://postgres:postgres@localhost:5433/backbone_tax".to_string()
-    });
-    PgPool::connect(&url).await.unwrap()
+/// Every migration of this module, applied once to a template database that each test clones.
+static DB: TestDb = TestDb::new(&["migrations"]);
+
+/// This test's own database: a fresh clone of the migrated template, dropped when the returned
+/// [`TestDatabase`] goes out of scope. Only `DATABASE_URL` is needed (any database on a server
+/// where its user may create databases).
+async fn fresh_db() -> (TestDatabase, PgPool) {
+    let db = DB.fresh().await.expect("test database");
+    let pool = db.pool().clone();
+    (db, pool)
 }
 fn uq(p: &str) -> String {
     format!("{p}-{}", &Uuid::new_v4().simple().to_string()[..8])
@@ -47,12 +54,6 @@ fn d(s: &str) -> Decimal {
 }
 fn day(y: i32, m: u32, dd: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, dd).unwrap()
-}
-async fn clear_settings(pool: &PgPool) {
-    sqlx::query("DELETE FROM tax.company_tax_settings")
-        .execute(pool)
-        .await
-        .unwrap();
 }
 /// Run `f` with an ambient org scope bound — the single-company emulation of what a composing
 /// service resolves and binds per request. The engine's reads pick the scope off here (and the
@@ -73,10 +74,9 @@ where
 // TGC-1: exclusive VAT — PPN 11% on 1,000,000 → 110,000 (one line).
 #[tokio::test]
 async fn exclusive_vat() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let engine = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -120,10 +120,9 @@ async fn exclusive_vat() {
 // TGC-2: inclusive VAT — gross 1,110,000 at 11% → tax extracted 110,000 (base 1,000,000).
 #[tokio::test]
 async fn inclusive_vat() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let engine = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -170,10 +169,9 @@ async fn inclusive_vat() {
 // TGC-3: effective-dating — 11% before 2025-01-01, 12% on/after. Same template, date picks the row.
 #[tokio::test]
 async fn effective_dated_rate() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let engine = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -233,10 +231,9 @@ async fn effective_dated_rate() {
 // TGC-4: cumulative row — luxury surcharge 10% on (net + PPN 11%).
 #[tokio::test]
 async fn cumulative_row() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let engine = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -295,10 +292,9 @@ async fn cumulative_row() {
 // 1,000,000: the tax on tax is 10% of (1,000,000 + 110,000), the withholding left out.
 #[tokio::test]
 async fn r1_withholding_does_not_raise_the_cumulative_base() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let engine = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -359,10 +355,9 @@ async fn r1_withholding_does_not_raise_the_cumulative_base() {
 // TGC-5: withholding threshold — PPh 2%: above threshold → -amount; below → None.
 #[tokio::test]
 async fn withholding_threshold() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let engine = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -403,10 +398,9 @@ async fn withholding_threshold() {
 // TGC-6: engine errors — unknown template, no effective rate, negative base.
 #[tokio::test]
 async fn engine_errors() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let engine = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -467,10 +461,9 @@ async fn engine_errors() {
 // (the add-the-new-rate-without-closing-the-old mistake) — and the DB EXCLUDE forbids them too.
 #[tokio::test]
 async fn overlapping_rows_rejected() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let engine = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -531,10 +524,9 @@ async fn overlapping_rows_rejected() {
 // TGC-8: inclusive extraction reconciles EXACTLY — Σ lines == gross, even on an odd gross.
 #[tokio::test]
 async fn inclusive_reconciles_exactly() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -582,10 +574,9 @@ async fn inclusive_reconciles_exactly() {
 // TGC-9: an inclusive template with a cumulative row is rejected (undefined grossing-up basis).
 #[tokio::test]
 async fn inclusive_with_cumulative_rejected() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -659,10 +650,9 @@ fn doc_lines(tid: uuid::Uuid, price: &str, n: usize) -> Vec<DocumentTaxRequestLi
 // TGC-10: round_globally worked example — no settings row ⇒ round_globally.
 #[tokio::test]
 async fn tgc10_round_globally_odoo_worked_example() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -714,10 +704,9 @@ async fn tgc10_round_globally_odoo_worked_example() {
 // TGC-11: the same inputs under round_per_line — the policies provably diverge.
 #[tokio::test]
 async fn tgc11_round_per_line_same_inputs() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -777,10 +766,9 @@ async fn tgc11_round_per_line_same_inputs() {
 // is the rounded sum of raw taxes, not the sum of rounded per-line taxes.
 #[tokio::test]
 async fn tgc12_round_globally_exclusive_multi_line() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -831,10 +819,9 @@ async fn tgc12_round_globally_exclusive_multi_line() {
 // and the base line's tags surface as document base_tags.
 #[tokio::test]
 async fn tgc13_repartition_factor_split() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -924,10 +911,9 @@ async fn tgc13_repartition_factor_split() {
 // refund family's accounts.
 #[tokio::test]
 async fn tgc14_repartition_refund_family_sign() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -1016,10 +1002,9 @@ async fn tgc14_repartition_refund_family_sign() {
 // DB trigger stays permissive by design for accounting-less hosts.
 #[tokio::test]
 async fn tgc15_caba_deferred_account_resolution() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
     let tid = Uuid::new_v4();
@@ -1103,10 +1088,9 @@ async fn tgc15_caba_deferred_account_resolution() {
 // each tax to the template row's own account.
 #[tokio::test]
 async fn tgc16_legacy_template_row_account_fallback() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     use backbone_tax::{NewTaxTemplateRow as RepoTemplate, TaxTemplateRepository};
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
@@ -1165,10 +1149,9 @@ async fn tgc16_legacy_template_row_account_fallback() {
 // upsert flips the unit to round_per_line.
 #[tokio::test]
 async fn tgc17_settings_default_when_row_absent() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {
@@ -1230,10 +1213,9 @@ async fn tgc17_settings_default_when_row_absent() {
 // equals the gross paid exactly.
 #[tokio::test]
 async fn tgc18_inclusive_globally_no_last_line_absorb() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = Uuid::new_v4();
     let _g = SETTINGS_LOCK.lock().await;
-    clear_settings(&pool).await;
     let w = TaxWriteService::new(pool.clone());
     let e = TaxEngine::new(pool.clone());
     scoped(&pool, company, async move {

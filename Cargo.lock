@@ -275,9 +275,9 @@ dependencies = [
 
 [[package]]
 name = "backbone-orm"
-version = "3.18.0"
+version = "3.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b67138897a1a7957865ad427b9e1311331ef566e142b4f13da15702fe079d5f"
+checksum = "1c71baf1532301c5c31a6715c22a1d69b63de69ad9a43298b3d01428b3804d7b"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -321,6 +321,7 @@ dependencies = [
  "backbone-messaging",
  "backbone-orm",
  "backbone-outbox",
+ "backbone-testing",
  "chrono",
  "config",
  "jsonwebtoken",
@@ -348,6 +349,20 @@ dependencies = [
  "utoipa",
  "uuid",
  "validator",
+]
+
+[[package]]
+name = "backbone-testing"
+version = "3.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67ca57989bc2d26d462499dfee03b4b7611e63a7a908f50cbbcef27b0d02ecfc"
+dependencies = [
+ "backbone-orm",
+ "sha2",
+ "sqlx",
+ "thiserror 1.0.69",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
