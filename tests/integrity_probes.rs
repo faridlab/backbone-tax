@@ -1,5 +1,6 @@
 //! Route-level probes: config writes are validated, the compute endpoints return tax lines, and
-//! generic mutation is not exposed on the guarded surface. Requires DATABASE_URL (:5433).
+//! generic mutation is not exposed on the guarded surface. Each test runs on its own freshly
+//! migrated database (backbone-testing); only DATABASE_URL is needed.
 //!
 //! Tenancy: the module ships NONE (ADR-0029) — no company column, no fence declaration, no
 //! tenant predicate in any statement. Two things replace the old in-module fence:
@@ -25,6 +26,7 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{Request as HttpRequest, StatusCode};
 use axum::middleware::{self, Next};
+use backbone_testing::{TestDatabase, TestDb};
 use sqlx::{Acquire, PgPool};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -33,11 +35,16 @@ use backbone_auth::org::OrgContext;
 use backbone_orm::org_scope;
 use backbone_tax::{create_guarded_tax_routes, TaxModule};
 
-async fn pool() -> PgPool {
-    let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
-        "postgresql://postgres:postgres@localhost:5433/backbone_tax".to_string()
-    });
-    PgPool::connect(&url).await.unwrap()
+/// Every migration of this module, applied once to a template database that each test clones.
+static DB: TestDb = TestDb::new(&["migrations"]);
+
+/// This test's own database: a fresh clone of the migrated template, dropped when the returned
+/// [`TestDatabase`] goes out of scope. Only `DATABASE_URL` is needed (any database on a server
+/// where its user may create databases).
+async fn fresh_db() -> (TestDatabase, PgPool) {
+    let db = DB.fresh().await.expect("test database");
+    let pool = db.pool().clone();
+    (db, pool)
 }
 async fn module(pool: &PgPool) -> TaxModule {
     TaxModule::builder()
@@ -117,7 +124,7 @@ fn uq(p: &str) -> String {
 // IGC-1: generic bulk create on a config entity is not exposed on the guarded surface.
 #[tokio::test]
 async fn guarded_routes_lock_generic_template_bulk() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let (status, _) = req(
         guarded(&module(&pool).await),
         "POST",
@@ -134,7 +141,7 @@ async fn guarded_routes_lock_generic_template_bulk() {
 // IGC-2: a template row for a non-existent template is rejected.
 #[tokio::test]
 async fn guarded_row_rejects_missing_template() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let body = format!(
         r#"{{"templateId":"{}","rate":"11","effectiveFrom":"2022-04-01"}}"#,
         uuid::Uuid::new_v4()
@@ -152,7 +159,7 @@ async fn guarded_row_rejects_missing_template() {
 // IGC-3: an invalid effective-date window is rejected.
 #[tokio::test]
 async fn guarded_row_rejects_bad_date_window() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = uuid::Uuid::new_v4();
     let app = guarded(&module(&pool).await);
     let (_, body) = req(
@@ -191,7 +198,7 @@ async fn guarded_row_rejects_bad_date_window() {
 // IGC-4: the compute endpoint returns tax lines end to end (PPN 11% of 1,000,000 → 110,000).
 #[tokio::test]
 async fn compute_endpoint_returns_tax_lines() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = uuid::Uuid::new_v4();
     // seed a template + row via the guarded write surface (the companyId on the bodies is the
     // documented LEGACY TWIN input; the writes run under the caller's ambient scope)
@@ -307,7 +314,7 @@ async fn soft_delete_family(
 // is the pre-check arm.
 #[tokio::test]
 async fn igc5_tg1_duplicate_name_refused_by_service() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = uuid::Uuid::new_v4();
     let name = format!("dup-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
     let app = guarded(&module(&pool).await);
@@ -349,7 +356,7 @@ async fn igc5_tg1_duplicate_name_refused_by_service() {
 // service arm via HTTP (422) and DB arm via a raw committing transaction.
 #[tokio::test]
 async fn igc6_tg4_unbalanced_family_refused() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let (company, tid) = seed_template(&pool).await;
 
     // service arm: adding +50% on top of the seeded 100% cannot rebalance
@@ -377,7 +384,7 @@ async fn igc6_tg4_unbalanced_family_refused() {
 // when both families are degraded symmetrically (the mirror holds; the shape does not).
 #[tokio::test]
 async fn igc7_tg4_missing_base_or_tax() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let (_company, tid) = seed_template(&pool).await;
     let mut tx = pool.begin().await.unwrap();
     for family in ["invoice", "refund"] {
@@ -394,7 +401,7 @@ async fn igc7_tg4_missing_base_or_tax() {
 // one whole family while the other stays live is refused.
 #[tokio::test]
 async fn igc8_tg4_mirror_required() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let (_company, tid) = seed_template(&pool).await;
     let mut tx = pool.begin().await.unwrap();
     soft_delete_family(&mut tx, tid, "refund", None).await;
@@ -410,7 +417,7 @@ async fn igc8_tg4_mirror_required() {
 // path fails closed rather than deferring onto an unknown account.
 #[tokio::test]
 async fn igc9_tg3_non_reconcilable_transition_refused() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = uuid::Uuid::new_v4();
     let (status, body) = req(guarded(&module(&pool).await), "POST", "/tax-templates",
         Some(format!(
@@ -432,7 +439,7 @@ async fn igc9_tg3_non_reconcilable_transition_refused() {
 // account — service arm (422) and DB CHECK arm (raw INSERT refused).
 #[tokio::test]
 async fn igc11_settings_caba_requires_transition() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
     let company = uuid::Uuid::new_v4();
     let (status, body) = req(guarded(&module(&pool).await), "PUT", "/company-tax-settings",
         Some(format!(
@@ -466,7 +473,7 @@ async fn igc11_settings_caba_requires_transition() {
 // shape below.)
 #[tokio::test]
 async fn igc12_rls_new_tax_tables() {
-    let pool = pool().await;
+    let (_db, pool) = fresh_db().await;
 
     // Seed one live tag through the owner pool so the default-deny read below is
     // meaningful (a row exists; the probe role just cannot see it).

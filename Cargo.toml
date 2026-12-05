@@ -85,6 +85,8 @@ validation = []
 tonic-build = "0.12"
 
 [dev-dependencies]
+# A fresh, fully migrated database per test from only DATABASE_URL (template + clone per test).
+backbone-testing = "3.19.0"
 tempfile = "3.0"
 tokio-test = "0.4"
 mockall = "0.12"
